@@ -50,6 +50,7 @@ object Prefs {
         "vibration" to 0,
         "max_refresh" to true,
         "auto_update" to true,
+        "swipe_down" to true,
         "theme_mode" to "light"
     )
 

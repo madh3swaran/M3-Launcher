@@ -26,6 +26,7 @@ class DrawerView(private val act: LauncherActivity) : FrameLayout(act) {
     private val shade = View(act)
     private val content = LinearLayout(act)
     private val pill = LinearLayout(act)
+    private val searchGlyph = GlyphView(act, GlyphView.SEARCH, 0xFF847270.toInt())
     private val edit = EditText(act)
     private val web = TextView(act)
     private val lens = GlyphView(act, GlyphView.LENS)
@@ -55,8 +56,7 @@ class DrawerView(private val act: LauncherActivity) : FrameLayout(act) {
 
         pill.orientation = LinearLayout.HORIZONTAL
         pill.gravity = Gravity.CENTER_VERTICAL
-        val si = GlyphView(act, GlyphView.SEARCH, 0xFF847270.toInt())
-        pill.addView(si, LinearLayout.LayoutParams(dpi(24f), dpi(24f)).apply {
+        pill.addView(searchGlyph, LinearLayout.LayoutParams(dpi(24f), dpi(24f)).apply {
             leftMargin = dpi(20f)
         })
         edit.hint = "Search this phone and more\u2026"
@@ -138,11 +138,20 @@ class DrawerView(private val act: LauncherActivity) : FrameLayout(act) {
 
     fun applyPrefs() {
         val a = Prefs.int("drawer_opacity") * 255 / 100
-        bg.setBackgroundColor(Color.argb(a, 251, 238, 236))
+        val base = C.CARD
+        bg.setBackgroundColor(Color.argb(a, Color.red(base), Color.green(base), Color.blue(base)))
+        shade.setBackgroundColor(if (C.IS_LIGHT) 0x66FFFFFF else 0x44000000)
         pill.visibility = if (Prefs.bool("drawer_search")) View.VISIBLE else View.GONE
         val r = dp(26f) * Prefs.int("qsb_radius") / 100f
-        pill.background = rrect(Color.WHITE, r)
-        lens.mono = false
+        pill.background = rrect(C.ROW, r)
+        edit.setTextColor(C.LABEL)
+        edit.setHintTextColor(C.TEXT2)
+        searchGlyph.color = C.TEXT2
+        searchGlyph.invalidate()
+        web.setTextColor(C.TEXT)
+        lens.color = C.TEXT
+        lens.mono = !C.IS_LIGHT
+        lens.invalidate()
         grid.numColumns = Prefs.int("drawer_cols").coerceIn(3, 8)
         rowCache = -1
         adapter.notifyDataSetChanged()

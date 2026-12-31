@@ -27,6 +27,7 @@ class FolderDrawable(private val icons: List<Bitmap>) : Drawable() {
     private var a = 255
 
     override fun draw(c: Canvas) {
+        bg.color = C.CARD
         val b = bounds
         val s = b.width().toFloat()
         val cx = b.left + s / 2f
@@ -212,29 +213,42 @@ class BubbleView(ctx: Context) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        val top = if (centerV) (height - iconPx) / 2 else topPad
-        val l = (width - iconPx) / 2
+        dotPaint.color = C.RED
+        val ly = layout
+        val gap = context.dpi(if (mode == DARK) 9f else 6f)
+        var drawIconPx = iconPx
+        var top = if (centerV) (height - drawIconPx) / 2 else topPad
+        if (ly != null && height > 0) {
+            val maxBottom = height - ly.height - gap - context.dpi(3f)
+            if (top + drawIconPx > maxBottom) {
+                val minTop = context.dpi(3f)
+                val avail = height - ly.height - gap - minTop - context.dpi(2f)
+                drawIconPx = minOf(drawIconPx, maxOf(context.dpi(24f), avail))
+                top = maxOf(minTop, minOf(top, maxBottom - drawIconPx))
+            }
+        }
+        val l = (width - drawIconPx) / 2
         val ic = icon
         if (ic != null && !iconHidden) {
-            ic.setBounds(l, top, l + iconPx, top + iconPx)
+            ic.setBounds(l, top, l + drawIconPx, top + drawIconPx)
             ic.alpha = if (isPressed) 150 else 255
             ic.draw(c)
         }
-        val ly = layout
         if (ly != null) {
+            val labelY = minOf((top + drawIconPx + gap).toFloat(), maxOf(0f, (height - ly.height - context.dpi(2f)).toFloat()))
             c.save()
-            c.translate((width - ly.width) / 2f, (top + iconPx + context.dpi(if (mode == DARK) 11.5f else 9.5f)).toFloat())
+            c.translate((width - ly.width) / 2f, labelY)
             ly.draw(c)
             c.restore()
         }
         val on = checked
         if (dot && on == null) {
             val r = context.dp(4.5f)
-            c.drawCircle(l + iconPx - r, top + r, r, dotPaint)
+            c.drawCircle(l + drawIconPx - r, top + r, r, dotPaint)
         }
         if (on != null) {
             val r = context.dp(10f)
-            val x = l + iconPx - r / 2
+            val x = l + drawIconPx - r / 2
             val y = top + r / 2
             badge.style = Paint.Style.FILL
             badge.color = if (on) C.RED else 0x99000000.toInt()

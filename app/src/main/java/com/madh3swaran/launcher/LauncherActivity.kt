@@ -193,6 +193,7 @@ class LauncherActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        C.apply(Prefs.str("theme_mode"))
         Model.init(this)
         IconCache.refresh(this)
         wm = WallpaperManager.getInstance(this)
@@ -296,10 +297,10 @@ class LauncherActivity : Activity() {
     private fun styleQsb() {
         qsb.visibility = if (Prefs.bool("qsb")) View.VISIBLE else View.GONE
         val themed = Prefs.bool("themed_qsb")
-        qsb.background = rrect(if (themed) C.CARD else Color.WHITE, dp(28f) * Prefs.int("qsb_radius") / 100f)
+        qsb.background = rrect(if (themed || !C.IS_LIGHT) C.CARD else Color.WHITE, dp(28f) * Prefs.int("qsb_radius") / 100f)
         for (g in listOf(qsbG, qsbVoice, qsbLens)) {
-            g.color = 0xFF333333.toInt()
-            g.mono = Prefs.bool("mono_qsb")
+            g.color = if (C.IS_LIGHT) 0xFF333333.toInt() else C.TEXT
+            g.mono = Prefs.bool("mono_qsb") || !C.IS_LIGHT
             g.invalidate()
         }
     }
@@ -1637,6 +1638,7 @@ class LauncherActivity : Activity() {
         lastWpX = -1f
         if (seenRev != Prefs.rev) {
             seenRev = Prefs.rev
+            C.apply(Prefs.str("theme_mode"))
             applyPrefs()
         }
         watchTorch()
@@ -1762,7 +1764,7 @@ class LauncherActivity : Activity() {
             val open = drawerProgress == 1f
             if (closed && -dy > slop * 1.3f && -dy > abs(dx) * 1.35f) {
                 beginSwipe(0f, ev.y)
-            } else if (closed && dy > slop * 2.5f && dy > abs(dx) * 1.5f) {
+            } else if (closed && Prefs.bool("swipe_down") && dy > slop * 2.5f && dy > abs(dx) * 1.5f) {
                 pulled = true
                 expandNotifications()
             } else if (allowClose && open && dy > slop && dy > abs(dx) * 1.5f && drawer.atTop()) {

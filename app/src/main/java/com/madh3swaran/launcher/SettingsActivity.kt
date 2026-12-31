@@ -1,11 +1,12 @@
 package com.madh3swaran.launcher
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -17,6 +18,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -324,11 +326,51 @@ class SettingsActivity : Activity() {
         addOption(col)
     }
 
-    private fun choose(title: String, items: List<String>, onPick: (Int) -> Unit) {
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle(title)
-            .setItems(items.toTypedArray()) { _, i -> onPick(i) }
-            .show()
+    private fun modernDialog(title: String, buildBody: (LinearLayout, Dialog) -> Unit): Dialog {
+        val d = Dialog(this)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val w = minOf(resources.displayMetrics.widthPixels - dpi(40f), dpi(360f))
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rrect(C.CARD, dp(26f))
+            setPadding(dpi(20f), dpi(20f), dpi(20f), dpi(18f))
+        }
+        val tv = TextView(this).apply {
+            text = title
+            textSize = 19f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(C.TEXT)
+            setPadding(dpi(4f), 0, dpi(4f), dpi(12f))
+        }
+        card.addView(tv)
+        buildBody(card, d)
+        d.setContentView(card, ViewGroup.LayoutParams(w, WRAP))
+        d.show()
+        return d
+    }
+
+    private fun choose(title: String, items: List<String>, selected: Int = -1, onPick: (Int) -> Unit) {
+        modernDialog(title) { card, d ->
+            items.forEachIndexed { idx, label ->
+                val row = TextView(this).apply {
+                    text = if (idx == selected) "\u2713  $label" else label
+                    textSize = 15f
+                    typeface = if (idx == selected) Typeface.create("sans-serif-medium", Typeface.BOLD) else Typeface.DEFAULT
+                    setTextColor(if (idx == selected) C.RED else C.TEXT)
+                    background = rippleOn(rrect(C.ROW, dp(18f)), rrect(Color.BLACK, dp(18f)))
+                    setPadding(dpi(16f), dpi(14f), dpi(16f), dpi(14f))
+                    setOnClickListener {
+                        d.dismiss()
+                        onPick(idx)
+                    }
+                }
+                card.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+                    topMargin = dpi(4f)
+                    bottomMargin = dpi(4f)
+                })
+            }
+        }
     }
 
     private fun openProtected() {
@@ -393,18 +435,13 @@ class SettingsActivity : Activity() {
         if (!C.IS_LIGHT) tiv.setColorFilter(C.TEXT)
         themeCard.addView(tiv, LinearLayout.LayoutParams(dpi(24f), dpi(24f)))
         themeCard.setOnClickListener {
-            val labels = arrayOf("Light", "Dark", "Transparent")
-            val values = arrayOf("light", "dark", "transparent")
+            val labels = listOf("Light", "Dark", "Transparent")
+            val values = listOf("light", "dark", "transparent")
             val cur = values.indexOf(mode).coerceAtLeast(0)
-            AlertDialog.Builder(this)
-                .setTitle("Settings theme")
-                .setSingleChoiceItems(labels, cur) { d, which ->
-                    Prefs.put("theme_mode", values[which])
-                    d.dismiss()
-                    recreate()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+            choose("Settings & Launcher Theme", labels, cur) { which ->
+                Prefs.put("theme_mode", values[which])
+                recreate()
+            }
         }
         body.addView(themeCard, lp())
 
@@ -496,6 +533,7 @@ class SettingsActivity : Activity() {
         switchRow("Show status bar", "Show/hide the status bar when viewing the home screen", "status_bar")
         switchRow("Enable status bar shadow", "Add a translucent shadow to the status bar", "status_shadow")
         switchRow("Icon labels on desktop", null, "desktop_labels")
+        switchRow("Swipe down for notifications", "Pull down anywhere on home screen to expand status bar", "swipe_down")
         switchRow("Hotseat background", "Add translucent background to the app dock", "hotseat_bg") { render() }
         sliderRow("Background opacity", "hotseat_bg_opacity", 0, 100, 5, " %", Prefs.bool("hotseat_bg"))
         section("Quickspace")
@@ -542,6 +580,45 @@ class SettingsActivity : Activity() {
         switchRow("High refresh rate", "Keep the display at your selected maximum refresh rate while the launcher is open", "max_refresh") { on -> setMaxRefreshRate(on) }
         sliderRow("Launcher vibration intensity", "vibration", 0, 10, 1, "")
         clickRow("Hidden & Protected apps", null) { openProtected() }
+        clickRow("Reset settings", "Restore all launcher preferences to default") {
+            modernDialog("Reset settings?") { card, d ->
+                val msg = TextView(this).apply {
+                    text = "This will restore theme, grid, icon size, and gesture settings to defaults."
+                    textSize = 14f
+                    setTextColor(C.TEXT2)
+                    setPadding(dpi(4f), 0, dpi(4f), dpi(14f))
+                }
+                card.addView(msg)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                }
+                val cancel = TextView(this).apply {
+                    text = "Cancel"
+                    textSize = 14f
+                    setTextColor(C.TEXT2)
+                    background = rippleOn(rrect(C.ROW, dp(18f)), rrect(Color.BLACK, dp(18f)))
+                    setPadding(dpi(16f), dpi(10f), dpi(16f), dpi(10f))
+                    setOnClickListener { d.dismiss() }
+                }
+                val ok = TextView(this).apply {
+                    text = "Reset"
+                    textSize = 14f
+                    setTextColor(Color.WHITE)
+                    background = rippleOn(rrect(C.RED, dp(18f)), rrect(Color.BLACK, dp(18f)))
+                    setPadding(dpi(18f), dpi(10f), dpi(18f), dpi(10f))
+                    setOnClickListener {
+                        Prefs.sp.edit().clear().apply()
+                        Prefs.rev++
+                        d.dismiss()
+                        recreate()
+                    }
+                }
+                row.addView(cancel, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dpi(10f) })
+                row.addView(ok)
+                card.addView(row)
+            }
+        }
         clickRow("Restart", "Restart the launcher manually to apply any pending settings") {
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 350)
@@ -578,16 +655,38 @@ class SettingsActivity : Activity() {
             c.addView(np)
             ll.addView(c, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle("App grid")
-            .setView(ll)
-            .setPositiveButton("OK") { _, _ ->
-                Prefs.put("drawer_cols", cols.value)
-                Prefs.put("drawer_rows", if (rows.value == 0) 0 else rows.value + 3)
-                render()
+        modernDialog("App grid") { card, d ->
+            card.addView(ll)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(0, dpi(10f), 0, 0)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            val cancel = TextView(this).apply {
+                text = "Cancel"
+                textSize = 14f
+                setTextColor(C.TEXT2)
+                background = rippleOn(rrect(C.ROW, dp(18f)), rrect(Color.BLACK, dp(18f)))
+                setPadding(dpi(16f), dpi(10f), dpi(16f), dpi(10f))
+                setOnClickListener { d.dismiss() }
+            }
+            val ok = TextView(this).apply {
+                text = "Apply"
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                background = rippleOn(rrect(C.RED, dp(18f)), rrect(Color.BLACK, dp(18f)))
+                setPadding(dpi(18f), dpi(10f), dpi(18f), dpi(10f))
+                setOnClickListener {
+                    Prefs.put("drawer_cols", cols.value)
+                    Prefs.put("drawer_rows", if (rows.value == 0) 0 else rows.value + 3)
+                    d.dismiss()
+                    render()
+                }
+            }
+            row.addView(cancel, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dpi(10f) })
+            row.addView(ok)
+            card.addView(row)
+        }
     }
 
     private fun hiddenPage() {
@@ -763,114 +862,97 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun versionName(): String = try {
-        @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0"
-    } catch (_: Exception) {
-        "2.0"
-    }
-
     private fun checkUpdate() {
         updateStatus = "Syncing with GitHub\u2026"
         render()
-        Thread {
-            try {
-                val url = java.net.URL("https://api.github.com/repos/madh3swaran/M3-Launcher/releases/latest")
-                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 10000
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "M3-Launcher")
-                }
-                val code = conn.responseCode
-                if (code == 200) {
-                    val json = org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    val tag = json.optString("tag_name", "").trim()
-                    val bodyText = json.optString("body", "").trim()
-                    val html = json.optString("html_url", "https://github.com/madh3swaran/M3-Launcher/releases")
-                    val cur = versionName().removePrefix("v")
-                    val remote = tag.removePrefix("v")
-                    latestTag = tag
-                    latestNotes = bodyText
-                    latestUrl = html
-                    updateStatus = if (remote.isNotEmpty() && remote != cur) {
-                        "Update available: $tag"
-                    } else {
-                        "You are up to date (v$cur)"
-                    }
-                } else if (code == 404) {
-                    updateStatus = "No GitHub releases published yet"
-                } else {
-                    updateStatus = "GitHub returned HTTP $code"
-                }
-                conn.disconnect()
-            } catch (_: Exception) {
-                updateStatus = "Could not reach GitHub"
+        Updater.check(this) { rel, err ->
+            if (err != null) {
+                updateStatus = err
+            } else if (rel != null) {
+                updateStatus = "Update available: ${rel.tag} (${Updater.formatSize(rel.sizeBytes)})"
+                Updater.showMiniPopup(this, rel)
+            } else {
+                updateStatus = "You are up to date (v${Updater.versionName(this)})"
             }
-            runOnUiThread { if (!isDestroyed) render() }
-        }.start()
+            if (!isDestroyed) render()
+        }
     }
 
     private fun updatesPage() {
-        val repoUrl = "https://github.com/madh3swaran/M3-Launcher"
         section("Installed", true)
-        clickRow("M3 Launcher v" + versionName(), updateStatus ?: "Tap to sync with GitHub Releases") {
+        clickRow("M3 Launcher v" + Updater.versionName(this), updateStatus ?: "Tap to check GitHub Releases") {
             checkUpdate()
         }
-        val tag = latestTag
-        if (!tag.isNullOrEmpty()) {
-            section("Latest on GitHub ($tag)")
-            if (!latestNotes.isNullOrEmpty()) paragraph(latestNotes!!)
-            button("Open on GitHub", true) {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(latestUrl ?: "$repoUrl/releases")))
-                } catch (_: Exception) {
-                    Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show()
-                }
+        switchRow("Auto-check updates", "Check GitHub Releases automatically", "auto_update")
+        val rel = Updater.latest
+        if (rel != null && rel.version != Updater.versionName(this).removePrefix("v")) {
+            section("Available Update (${rel.tag})")
+            infoRow("Package Size", Updater.formatSize(rel.sizeBytes))
+            if (rel.notes.isNotEmpty()) paragraph(rel.notes)
+            button("Download & Install (${Updater.formatSize(rel.sizeBytes)})", true) {
+                Updater.showMiniPopup(this, rel)
             }
         }
         section("Repository")
-        link("GitHub Releases", "View all versions & changelogs", "$repoUrl/releases")
-        link("Source code", "github.com/madh3swaran/M3-Launcher", repoUrl)
+        link("GitHub Releases", "View all versions & changelogs", "${Updater.REPO_URL}/releases")
+        link("Source code", "github.com/madh3swaran/M3-Launcher", Updater.REPO_URL)
     }
 
     private fun aboutPage() {
-        val repoUrl = "https://github.com/madh3swaran/M3-Launcher"
+        val repoUrl = Updater.REPO_URL
         val icon = ImageView(this)
         icon.setImageResource(R.mipmap.ic_launcher)
         body.addView(icon, LinearLayout.LayoutParams(dpi(88f), dpi(88f)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dpi(32f)
+            topMargin = dpi(28f)
         })
         val name = TextView(this)
         name.text = "M3 Launcher"
         name.textSize = 24f
+        name.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         name.gravity = Gravity.CENTER
         name.setTextColor(C.TEXT)
         name.setPadding(0, dpi(12f), 0, 0)
         add(name)
-        val version = TextView(this)
-        version.text = "Version " + versionName()
-        version.textSize = 14f
-        version.gravity = Gravity.CENTER
-        version.setTextColor(C.TEXT2)
-        add(version)
+        val badge = TextView(this)
+        badge.text = "v" + Updater.versionName(this) + "  \u2022  Native Kotlin"
+        badge.textSize = 13f
+        badge.gravity = Gravity.CENTER
+        badge.setTextColor(C.RED)
+        badge.setPadding(0, dpi(4f), 0, dpi(8f))
+        add(badge)
+
+        section("Developer")
+        val devCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rippleOn(rrect(C.ROW, dp(22f)), rrect(Color.BLACK, dp(22f)))
+            setPadding(dpi(20f), dpi(16f), dpi(20f), dpi(16f))
+            setOnClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/madh3swaran"))) } catch (_: Exception) {}
+            }
+        }
+        val avatar = TextView(this).apply {
+            text = "M3"
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rrect(C.RED, dp(22f))
+        }
+        devCard.addView(avatar, LinearLayout.LayoutParams(dpi(44f), dpi(44f)).apply { rightMargin = dpi(16f) })
+        devCard.addView(texts("madh3swaran", "Creator & Lead Developer \u2022 github.com/madh3swaran"), LinearLayout.LayoutParams(0, WRAP, 1f))
+        addOption(devCard)
 
         section("About")
-        paragraph("A fast, lightweight, hi-tech Android launcher built on pure Android Framework APIs. Zero AndroidX, zero bloat, smooth spring physics.")
-        section("Features")
-        infoRow("Home screen", "Free icon and widget placement, folders, page dots, dock, wallpaper effects, layout lock")
-        infoRow("App drawer", "Spring motion, search, custom grid, fast scroll, hidden and protected apps")
-        infoRow("Quickspace", "At A Glance greeting and date, wellness messages, now playing")
-        infoRow("Icons", "Icon packs, themed icons, notification dots, size and label controls")
-        infoRow("Themes & Gestures", "Light, Dark & Transparent themes, double tap to sleep, fluent recents")
-        section("Links")
-        link("Developer", "madh3swaran", "https://github.com/madh3swaran")
+        paragraph("Ultra-lightweight, zero-bloat Android launcher built on pure Android Framework APIs with spring physics, Light/Dark/Transparent themes, and fluent system navigation.")
+        section("Source & Releases")
         link("Source code", "github.com/madh3swaran/M3-Launcher", repoUrl)
-        link("Releases", "Download APKs and read changelogs", "$repoUrl/releases")
-        section("Details")
-        infoRow("Version", versionName())
+        link("Releases", "Download APKs & changelogs", "$repoUrl/releases")
+        section("System Details")
+        infoRow("Version", Updater.versionName(this))
         infoRow("Package", packageName)
+        infoRow("Architecture", "Pure Framework \u2022 Zero AndroidX")
         infoRow("Requires", "Android 8.0 (API 26) or newer")
     }
 }
